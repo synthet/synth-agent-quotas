@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 
 class ProviderStatus(str, Enum):
+    ON_DEMAND = "on_demand"
     OK = "ok"
     DEGRADED = "degraded"
     ERROR = "error"

@@ -78,9 +78,15 @@ Each API probe uses a small completion (~16 tokens) to read **response headers**
 After changing `.env` or code, run `run.cmd` to restart the app, then click **Refresh**. If “Updated” is old, the page may show stale errors.
 
 ```powershell
-# Quick check without the browser
+# Quick check without the browser or tray app
+.\.venv\Scripts\python.exe -m app.cli
+.\.venv\Scripts\python.exe -m app.cli --json
+
+# Same reading from a running dashboard
 curl http://127.0.0.1:8790/api/snapshot
 ```
+
+`python -m app.cli` polls the subscription collectors once and prints a table. It does not start the tray app. API and credit cards stay **on demand** unless you pass `--probe <surface>` (that check uses tokens).
 
 ## Security
 
