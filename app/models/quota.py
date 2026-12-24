@@ -1,11 +1,12 @@
 from datetime import datetime
 from enum import Enum
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class ProviderStatus(str, Enum):
     ON_DEMAND = "on_demand"
+    STALE = "stale"
     OK = "ok"
     DEGRADED = "degraded"
     ERROR = "error"
@@ -50,6 +51,8 @@ class MetricSource(str, Enum):
 
 
 class QuotaMetric(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+
     name: str
     surface: QuotaSurface | None = None
     window: MetricWindow = MetricWindow.UNKNOWN
@@ -73,6 +76,8 @@ class ProviderSnapshot(BaseModel):
     collector_source: str | None = None
     fetched_at: datetime = Field(default_factory=datetime.utcnow)
     metrics: list[QuotaMetric] = Field(default_factory=list)
+    # The collector failed after finding only some of the limits.
+    incomplete: bool = Field(default=False, exclude=True)
 
     @property
     def card_id(self) -> str:

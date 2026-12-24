@@ -15,16 +15,9 @@ import re
 import httpx
 
 from app.config import Settings
-from app.models.quota import (
-    MetricSource,
-    MetricWindow,
-    ProviderSnapshot,
-    ProviderStatus,
-    QuotaMetric,
-    QuotaSurface,
-)
+from app.models.quota import ProviderSnapshot, ProviderStatus, QuotaSurface
 from app.providers.base import ProviderAdapter
-from app.util.local_cli import resolve_cli, subprocess_kwargs
+from app.util.local_cli import communicate, resolve_cli, subprocess_kwargs
 from app.util.probe_models import ANTHROPIC_PROBE_FALLBACKS
 
 _NO_CREDIT = re.compile(
@@ -68,7 +61,7 @@ def _probe_models(settings: Settings) -> list[str]:
 
 def _child_env() -> dict[str, str]:
     env = os.environ.copy()
-    # A set key replaces the signed-in profile, which is the balance this card reads.
+    # A set key would replace the signed-in profile this card checks.
     env.pop("ANTHROPIC_API_KEY", None)
     return env
 
@@ -92,10 +85,8 @@ async def run_credit_probe(exe: str, model: str, timeout_sec: float) -> tuple[in
     )
     body = json.dumps({"messages": [{"role": "user", "content": _PROBE_TEXT}]}).encode()
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(body), timeout=timeout_sec)
+        stdout, stderr = await communicate(proc, timeout_sec, body)
     except asyncio.TimeoutError:
-        proc.kill()
-        await proc.wait()
         return 124, "", "ant credit probe timed out"
     return proc.returncode or 0, stdout.decode(errors="replace"), stderr.decode(errors="replace")
 
@@ -141,46 +132,28 @@ class AntCreditAdapter(ProviderAdapter):
             return self._snapshot(
                 now,
                 ProviderStatus.OK,
-                f"Signed-in Claude API (`ant`). Credits accepted a one-token probe ({used_model}).",
-                remaining_percent=100.0,
+                f"Balance unknown. Claude API accepted a one-token request via ant ({used_model}).",
             )
         if last == "unavailable":
             return self._snapshot(
                 now,
                 ProviderStatus.BLOCKED,
-                "Claude API reported no credits. The console balance is the dollar figure.",
-                remaining_percent=0.0,
+                "Balance unknown. A billing or credit issue blocked the Claude API request.",
             )
         if last == "unauthorized":
             return self._snapshot(
                 now,
                 ProviderStatus.UNAUTHORIZED,
                 "ant is not signed in. Run `ant auth login` (leave ANTHROPIC_API_KEY unset).",
-                remaining_percent=None,
             )
-        return self._snapshot(now, ProviderStatus.ERROR, last_text, remaining_percent=None)
+        return self._snapshot(now, ProviderStatus.ERROR, last_text)
 
-    def _snapshot(self, now, status, message, remaining_percent):
-        metrics = []
-        if remaining_percent is not None:
-            metrics.append(
-                QuotaMetric(
-                    name="api_credits",
-                    surface=QuotaSurface.ANTHROPIC_API_CREDITS,
-                    window=MetricWindow.UNKNOWN,
-                    window_label="API credits",
-                    used_percent=0.0 if remaining_percent else 100.0,
-                    remaining_percent=remaining_percent,
-                    unit="percent",
-                    source=MetricSource.INFERENCE_ERROR,
-                )
-            )
+    def _snapshot(self, now, status, message):
         return ProviderSnapshot(
             provider="anthropic",
             surface=QuotaSurface.ANTHROPIC_API_CREDITS,
             status=status,
             message=message,
             fetched_at=now,
-            metrics=metrics,
             collector_source="ant messages create",
         )

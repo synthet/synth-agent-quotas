@@ -3,14 +3,7 @@ from datetime import datetime
 import httpx
 
 from app.config import Settings
-from app.models.quota import (
-    MetricSource,
-    MetricWindow,
-    ProviderSnapshot,
-    ProviderStatus,
-    QuotaMetric,
-    QuotaSurface,
-)
+from app.models.quota import ProviderSnapshot, ProviderStatus, QuotaSurface
 from app.providers.base import ProviderAdapter
 from app.providers.parsers import parse_gemini_retry_delay
 from app.util.probe_models import GEMINI_PROBE_FALLBACKS
@@ -45,15 +38,12 @@ class GeminiApiAdapter(ProviderAdapter):
 
         last_err = "Probe failed"
         for model in models:
-            url = (
-                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-                f"?key={settings.google_api_key}"
-            )
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
             body = {
                 "contents": [{"parts": [{"text": "hi"}]}],
-                "generationConfig": {"maxOutputTokens": 16},
+                "generationConfig": {"maxOutputTokens": 1},
             }
-            resp = await client.post(url, json=body)
+            resp = await client.post(url, headers={"x-goog-api-key": settings.google_api_key}, json=body)
 
             if resp.status_code == 429:
                 try:
@@ -61,30 +51,21 @@ class GeminiApiAdapter(ProviderAdapter):
                 except Exception:
                     data = {}
                 retry = parse_gemini_retry_delay(data if isinstance(data, dict) else {})
-                metrics = [
-                    QuotaMetric(
-                        name="rate_limited",
-                        window=MetricWindow.RPM,
-                        remaining=0.0,
-                        resets_at=retry,
-                        unit="count",
-                        source=MetricSource.INFERENCE_ERROR,
-                    )
-                ]
+                hint = f" Retry in {retry}." if retry else ""
                 return ProviderSnapshot(
                     provider="google",
-                surface=QuotaSurface.GEMINI_API,
+                    surface=QuotaSurface.GEMINI_API,
                     status=ProviderStatus.DEGRADED,
-                    message=f"Rate limited (429) on {model}. See AI Studio for RPM/TPM/RPD.",
+                    message=f"Rate limited (429) on {model}.{hint} See AI Studio for limits.",
                     fetched_at=now,
-                    metrics=metrics,
                 )
 
-            if resp.status_code >= 400:
+            if not resp.is_success:
                 try:
                     last_err = resp.json().get("error", {}).get("message", resp.text[:200])
                 except Exception:
                     last_err = resp.text[:200]
+                last_err = str(last_err).replace(settings.google_api_key, "[redacted]")
                 if resp.status_code in (404, 400) and (
                     "no longer available" in str(last_err).lower()
                     or "not found" in str(last_err).lower()
@@ -92,7 +73,7 @@ class GeminiApiAdapter(ProviderAdapter):
                     continue
                 return ProviderSnapshot(
                     provider="google",
-                surface=QuotaSurface.GEMINI_API,
+                    surface=QuotaSurface.GEMINI_API,
                     status=ProviderStatus.ERROR,
                     message=str(last_err),
                     fetched_at=now,

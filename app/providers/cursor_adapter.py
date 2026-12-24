@@ -1,3 +1,4 @@
+import asyncio
 import json
 import os
 import re
@@ -89,8 +90,9 @@ def _detect_cli_weekly_limit(
                         mtime = datetime.fromtimestamp(st.st_mtime, tz=timezone.utc)
                         if mtime < cutoff:
                             continue
-                        with open(f, "r", encoding="utf-8", errors="ignore") as fp:
-                            lines = fp.readlines()
+                        with f.open("rb") as fp:
+                            fp.seek(max(0, st.st_size - 65536))
+                            lines = fp.read(65536).decode("utf-8", errors="ignore").splitlines()
                         for line in reversed(lines[-10:]):
                             hit = _parse_transcript_error_line(line, mtime, now)
                             if hit:
@@ -110,7 +112,7 @@ class CursorAdapter(ProviderAdapter):
 
     async def fetch(self, client: httpx.AsyncClient, settings: Settings) -> ProviderSnapshot:
         now = datetime.now(timezone.utc)
-        token, source = self._resolve_access_token(settings)
+        token, source = await asyncio.to_thread(self._resolve_access_token, settings)
         if not token:
             return ProviderSnapshot(
                 provider="cursor",
@@ -167,7 +169,7 @@ class CursorAdapter(ProviderAdapter):
             )
 
         metrics = self._parse_usage_summary(data)
-        weekly_hit = _detect_cli_weekly_limit(now)
+        weekly_hit = await asyncio.to_thread(_detect_cli_weekly_limit, now)
 
         if weekly_hit:
             resets_at, val, unit = weekly_hit
