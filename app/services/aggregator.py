@@ -5,6 +5,7 @@ from app.config import Settings
 from app.http import create_client
 from app.models.quota import DashboardSnapshot, ProviderSnapshot, ProviderStatus
 from app.providers import API_ADAPTERS, CREDIT_ADAPTERS, adapters_for_settings, sort_provider_snapshots
+from app.providers.claude_subscription_adapter import merge_limits
 
 PROBE_SURFACES = {a.provider_id.split(".")[-1] for a in API_ADAPTERS + CREDIT_ADAPTERS}
 PROBE_MESSAGES = {
@@ -58,10 +59,13 @@ async def refresh_snapshot(
         if last and result.incomplete and not last.incomplete:
             failed = True
         if failed and last and last.metrics and _age(last) < MAX_STALE:
-            return last.model_copy(update={
+            update = {
                 "status": ProviderStatus.STALE,
                 "message": "Refresh failed. Showing the last reading.",
-            })
+            }
+            if result.incomplete and result.fetched_at > last.fetched_at:
+                update["metrics"] = merge_limits(result.metrics, last.metrics)
+            return last.model_copy(update=update)
         return result
 
     # Building the client's TLS context can block the event loop on Windows.

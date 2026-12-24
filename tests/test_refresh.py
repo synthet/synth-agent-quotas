@@ -1,4 +1,6 @@
 import asyncio
+import os
+import time
 from datetime import datetime, timedelta
 from unittest.mock import AsyncMock, patch
 
@@ -71,6 +73,8 @@ def test_partial_claude_cache_keeps_the_exhausted_week_as_stale(tmp_path, monkey
     cache = tmp_path / ".claude" / "rate-limits.json"
     cache.parent.mkdir()
     cache.write_text('{"five_hour":{"used_percentage":10}}')
+    minute_ago = time.time() - 60
+    os.utime(cache, (minute_ago, minute_ago))
     settings = Settings(_env_file=None, claude_command="claude")
     old = ProviderSnapshot(
         provider="anthropic", surface="claude_subscription", status="blocked",
@@ -91,6 +95,41 @@ def test_partial_claude_cache_keeps_the_exhausted_week_as_stale(tmp_path, monkey
             assert expired.status == ProviderStatus.PARTIAL
             assert [m.name for m in expired.metrics] == ["five_hour"]
             assert refresh(expired).status == ProviderStatus.PARTIAL
+
+
+def test_newer_partial_cache_updates_the_stale_claude_reading(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from app.providers.claude_subscription_adapter import ClaudeSubscriptionAdapter, _parse_usage_text
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    cache = tmp_path / ".claude" / "rate-limits.json"
+    cache.parent.mkdir()
+    cache.write_text('{"seven_day":{"used_percentage":100}}')
+    settings = Settings(_env_file=None, claude_command="claude")
+    old = ProviderSnapshot(
+        provider="anthropic", surface="claude_subscription", status="degraded",
+        fetched_at=datetime.utcnow() - timedelta(minutes=4),
+        metrics=_parse_usage_text(
+            "Current session: 20% used\nCurrent week (all models): 98% used\nCurrent week (Fable): 35% used\n"
+        ),
+    )
+
+    def refresh(previous):
+        with patch("app.services.aggregator.adapters_for_settings", return_value=[ClaudeSubscriptionAdapter()]), \
+                patch("app.providers.claude_subscription_adapter._run_claude_usage", return_value=(None, "timed out")):
+            return asyncio.run(refresh_snapshot(settings, DashboardSnapshot(providers=[previous]))).providers[0]
+
+    first = refresh(old)
+    for card in (first, refresh(first)):
+        assert card.status == ProviderStatus.STALE and card.fetched_at == old.fetched_at
+        assert {m.name: m.remaining_percent for m in card.metrics} == {
+            "seven_day": 0, "session": 80, "week_fable": 65,
+        }
+
+    # A cache written before the last reading must not replace it.
+    newer = old.model_copy(update={"fetched_at": datetime.utcnow() + timedelta(seconds=5)})
+    assert refresh(newer).metrics == old.metrics
 
 
 def test_idle_poll_waits_for_a_reader(monkeypatch):

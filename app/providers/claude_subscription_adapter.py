@@ -29,6 +29,8 @@ _WEEK_RE = re.compile(
     re.IGNORECASE,
 )
 
+_GENERAL_LIMITS = {"session", "five_hour", "week_all_models", "seven_day"}
+
 BRIDGE_FILES = (
     ".cc-statusbar-quota.json",
     "usage-exact.json",
@@ -161,6 +163,15 @@ def _parse_bridge_file(path: Path) -> list[QuotaMetric]:
     return metrics
 
 
+def merge_limits(fresh: list[QuotaMetric], older: list[QuotaMetric]) -> list[QuotaMetric]:
+    """Add the older limits that are missing from the fresh ones.
+
+    The cache and `/usage` name the general limits differently, so those match by window.
+    """
+    windows = {m.window for m in fresh if m.name in _GENERAL_LIMITS}
+    return fresh + [m for m in older if m.name not in _GENERAL_LIMITS or m.window not in windows]
+
+
 def _evaluate_status(metrics: list[QuotaMetric]) -> ProviderStatus:
     if not metrics:
         return ProviderStatus.DEGRADED
@@ -223,7 +234,7 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
                     surface=QuotaSurface.CLAUDE_SUBSCRIPTION,
                     status=_evaluate_status(metrics),
                     message=f"Claude subscription (cached {name})",
-                    fetched_at=now,
+                    fetched_at=datetime.utcfromtimestamp((claude_dir / name).stat().st_mtime),
                     metrics=metrics,
                 )
                 if len(metrics) == 2:
@@ -261,8 +272,7 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
         if cached and not metrics:
             return cached
         if cached:
-            windows = {m.window for m in metrics if m.name in ("session", "week_all_models")}
-            metrics.extend(m for m in cached.metrics if m.window not in windows)
+            metrics = merge_limits(metrics, cached.metrics)
         if not metrics:
             return ProviderSnapshot(
                 provider="anthropic",
