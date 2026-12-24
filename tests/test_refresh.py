@@ -62,6 +62,37 @@ def test_recent_reading_is_stale_on_failure_then_expires(monkeypatch):
         assert not failed.metrics
 
 
+def test_partial_claude_cache_keeps_the_exhausted_week_as_stale(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from app.providers.claude_subscription_adapter import ClaudeSubscriptionAdapter, _parse_usage_text
+
+    monkeypatch.setattr(Path, "home", lambda: tmp_path)
+    cache = tmp_path / ".claude" / "rate-limits.json"
+    cache.parent.mkdir()
+    cache.write_text('{"five_hour":{"used_percentage":10}}')
+    settings = Settings(_env_file=None, claude_command="claude")
+    old = ProviderSnapshot(
+        provider="anthropic", surface="claude_subscription", status="blocked",
+        metrics=_parse_usage_text("Current session: 5% used\nCurrent week (all models): 100% used\n"),
+    )
+
+    def refresh(previous):
+        return asyncio.run(refresh_snapshot(settings, DashboardSnapshot(providers=[previous]))).providers[0]
+
+    for usage in ((None, "timed out"), ("unreadable", "")):
+        with patch("app.services.aggregator.adapters_for_settings", return_value=[ClaudeSubscriptionAdapter()]), \
+                patch("app.providers.claude_subscription_adapter._run_claude_usage", return_value=usage):
+            stale = refresh(old)
+            assert stale.status == ProviderStatus.STALE
+            assert stale.metrics == old.metrics and stale.fetched_at == old.fetched_at
+
+            expired = refresh(stale.model_copy(update={"fetched_at": datetime.utcnow() - timedelta(hours=1)}))
+            assert expired.status == ProviderStatus.PARTIAL
+            assert [m.name for m in expired.metrics] == ["five_hour"]
+            assert refresh(expired).status == ProviderStatus.PARTIAL
+
+
 def test_idle_poll_waits_for_a_reader(monkeypatch):
     from app import main
     from app.state import AppState

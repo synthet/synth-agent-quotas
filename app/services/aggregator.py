@@ -54,8 +54,10 @@ async def refresh_snapshot(
             # Exception text can contain request URLs or credentials.
             result = notice(ProviderStatus.ERROR, f"Quota check failed ({type(exc).__name__})")
 
-        if (result.status == ProviderStatus.ERROR and not result.metrics
-                and last and last.metrics and _age(last) < MAX_STALE):
+        failed = result.status == ProviderStatus.ERROR and not result.metrics
+        if last and result.incomplete and not last.incomplete:
+            failed = True
+        if failed and last and last.metrics and _age(last) < MAX_STALE:
             return last.model_copy(update={
                 "status": ProviderStatus.STALE,
                 "message": "Refresh failed. Showing the last reading.",

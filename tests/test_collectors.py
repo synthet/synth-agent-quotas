@@ -27,7 +27,8 @@ def test_bridge_preserves_zero_and_skips_malformed_or_expired_windows(tmp_path):
 def test_claude_timeout_reaps_process():
     proc = Mock(returncode=None, wait=AsyncMock())
     proc.communicate = AsyncMock(side_effect=TimeoutError)
-    with patch("asyncio.create_subprocess_exec", return_value=proc):
+    with patch("asyncio.create_subprocess_exec", return_value=proc), \
+            patch("app.util.local_cli._kill_tree", AsyncMock()):
         assert asyncio.run(_run_claude_usage("claude", 1)) == (None, "timed out")
     proc.kill.assert_called_once()
     proc.wait.assert_awaited_once()
@@ -39,6 +40,7 @@ def test_codex_silent_server_has_a_deadline():
     proc.stdout.readline = asyncio.Event().wait
     with patch("app.util.codex_app_server.resolve_cli", return_value="codex"), \
             patch("asyncio.create_subprocess_exec", return_value=proc), \
+            patch("app.util.local_cli._kill_tree", AsyncMock()), \
             patch("subprocess.Popen", side_effect=AssertionError("blocking subprocess")):
         with pytest.raises(TimeoutError):
             asyncio.run(read_rate_limits(0.05))

@@ -9,13 +9,32 @@ from contextlib import suppress
 from pathlib import Path
 
 _CREATE_NO_WINDOW = 0x08000000
+_STOP_TIMEOUT_SEC = 5
+
+
+async def _kill_tree(proc: asyncio.subprocess.Process) -> None:
+    """Stop the children too: killing a `.cmd` wrapper alone leaves the real CLI running."""
+    if os.name != "nt":
+        return
+    with suppress(OSError, TimeoutError):
+        killer = await asyncio.create_subprocess_exec(
+            "taskkill", "/T", "/F", "/PID", str(proc.pid),
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            **subprocess_kwargs(),
+        )
+        await asyncio.wait_for(killer.wait(), _STOP_TIMEOUT_SEC)
 
 
 async def stop_cli(proc: asyncio.subprocess.Process) -> None:
     if proc.returncode is None:
+        await _kill_tree(proc)
         with suppress(ProcessLookupError):
             proc.kill()
-    await proc.wait()
+    # wait() also waits for the pipes, which a surviving child can hold open.
+    with suppress(TimeoutError):
+        await asyncio.wait_for(proc.wait(), _STOP_TIMEOUT_SEC)
 
 
 async def communicate(proc: asyncio.subprocess.Process, timeout: float, body: bytes | None = None):

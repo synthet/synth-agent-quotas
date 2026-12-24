@@ -229,6 +229,13 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
                 if len(metrics) == 2:
                     return cached
 
+        if cached:
+            # Used only when `/usage` cannot supply the limits this cache lacks.
+            cached.incomplete = True
+            cached.message = "Some Claude limits could not be read."
+            if cached.status == ProviderStatus.OK:
+                cached.status = ProviderStatus.PARTIAL
+
         claude_exe = settings.claude_command or resolve_cli("claude")
         if not claude_exe:
             return cached or ProviderSnapshot(
@@ -251,6 +258,8 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
             )
 
         metrics = _parse_usage_text(text)
+        if cached and not metrics:
+            return cached
         if cached:
             windows = {m.window for m in metrics if m.name in ("session", "week_all_models")}
             metrics.extend(m for m in cached.metrics if m.window not in windows)

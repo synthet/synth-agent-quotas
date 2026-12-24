@@ -76,6 +76,8 @@ class ProviderSnapshot(BaseModel):
     collector_source: str | None = None
     fetched_at: datetime = Field(default_factory=datetime.utcnow)
     metrics: list[QuotaMetric] = Field(default_factory=list)
+    # The collector failed after finding only some of the limits.
+    incomplete: bool = Field(default=False, exclude=True)
 
     @property
     def card_id(self) -> str:
