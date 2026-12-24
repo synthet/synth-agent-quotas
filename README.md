@@ -9,9 +9,9 @@ Docs:
 
 ## Scope (`QUOTA_SCOPE` in `.env`)
 
-| Value | Providers polled |
+| Value | Cards |
 |-------|------------------|
-| **`cli`** (default) | **Claude**, **Codex**, **Cursor**, **Antigravity**, plus a Claude API credit check |
+| **`cli`** (default) | **Claude**, **Codex**, **Cursor**, **Antigravity**, plus an optional Claude API access check |
 | `api` | OpenAI, Anthropic, Gemini API (inference probes + headers), plus the credit check |
 | `all` | Every adapter |
 
@@ -19,15 +19,15 @@ Docs:
 
 | Card | Method |
 |------|--------|
-| **Codex** (ChatGPT subscription) | `codex app-server` → `account/rateLimits/read` |
+| **Codex** (ChatGPT subscription) | [Codex app server](https://developers.openai.com/codex/app-server/) → `account/rateLimits/read` |
 | **Cursor** | Local auth → `GET cursor.com/api/usage-summary` |
-| **Claude** (subscription) | `claude -p /usage` or `~/.claude/.cc-statusbar-quota.json` |
-| **Antigravity** | `agy -p /usage --output-format json` |
+| **Claude** (subscription) | Fresh [status line](https://code.claude.com/docs/en/statusline) cache when available, otherwise `claude -p /usage` |
+| **Antigravity** | [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/) |
 | **Claude API credits** | signed-in `ant` — one-token probe (`ANTHROPIC_API_KEY` is unset for that child) |
 
 **Google consumer quota:** use **Antigravity** (`agy`), not Gemini CLI. Google has ended Code Assist sign-in for individuals on `gemini auth login` — migrate per [antigravity.google](https://antigravity.google). The optional `ENABLE_GEMINI_CLI=true` legacy card is only for old OAuth sessions and is not recommended.
 
-API scope (`api` / `all`) adds OpenAI, Anthropic, and Gemini API probe adapters. The Claude API credit card is present in every scope. It reports whether the signed-in `ant` profile can spend credits. The console dollar balance is not available without an org-admin login.
+The Claude API credits card links to [Claude billing](https://platform.claude.com/spending/billing). A successful signed-in `ant` check only confirms that the request was accepted. It cannot report the balance or the Claude Code subscription quota.
 
 ## Setup
 
@@ -47,6 +47,12 @@ To make the desktop shortcut start without a console, run `scripts\install-short
 
 Claude, Codex, and Antigravity are those installed CLIs. Cursor is read from the signed-in IDE session. API keys in `.env` are used only when `QUOTA_SCOPE` is `api` or `all`.
 
+## Refresh behavior
+
+The tray reads subscription quotas once at startup. After that, a visible dashboard or a snapshot reader requests a new reading when the previous one is at least `PROBE_INTERVAL_SEC` old (default 300 seconds, minimum 30). A read returns the current snapshot while the update runs. **Refresh** updates subscriptions immediately. If a collector fails, the last reading can remain visible with a **Stale** badge and its original time for up to 15 minutes at refresh time.
+
+**Run check · uses tokens** sends a potentially billable request only for that card. Ordinary refreshes never run API inference probes. Results are timestamped and return to **On demand** on the next refresh after one interval. Set `PROBE_ENABLED=false` to disable these checks. For automation, `POST /api/refresh` refreshes subscriptions by default. Supplying the `X-Quota-Probe` header with one enabled API surface selects just that check.
+
 ## Configuration
 
 Settings are read from `.env` (git-ignored). [`config.example.env`](config.example.env) lists every setting with its default.
@@ -62,18 +68,14 @@ Probe models (override in `.env`):
 | `ANTHROPIC_PROBE_MODEL` | `claude-haiku-4-5` |
 | `GEMINI_PROBE_MODEL` | `gemini-3.8-flash` |
 
-Each API probe uses a small completion (~16 tokens) to read **response headers** (RPM/TPM remaining). That is the only supported way to get live limits without an **Admin API key**.
+## API readings
 
-## How to fetch properly (per provider)
-
-| Provider | What this app does | What you must fix externally |
-|----------|-------------------|------------------------------|
-| **OpenAI** | Probe → `x-ratelimit-*` on success; on `credit_balance_exhausted` shows **degraded** + billing row | Add prepaid credits at [billing settings](https://platform.openai.com/settings/organization/billing/). No probe can succeed with $0 balance. Optional later: `OPENAI_ADMIN_KEY` for usage/cost APIs (no RPM remaining). |
-| **Anthropic** | Probe with `claude-haiku-4-5` (fallback list in code) → `anthropic-ratelimit-*` headers | Standard key has **no** “quota remaining” REST API; headers need a successful probe. Optional: Admin key + `GET /v1/organizations/rate_limits` for configured caps. |
-| **Gemini API** | `generateContent` on `gemini-3.8-flash` (fallbacks if retired) | On success Google does **not** return remaining RPM/RPD in headers; 429 gives retry hints. Set `GOOGLE_API_KEY` from AI Studio. |
-| **Antigravity** (CLI scope) | `agy -p /usage --output-format json` | Install/sign in to Antigravity CLI; same subscription Google now points consumers to instead of Gemini CLI Code Assist. |
-| **Gemini CLI** (legacy, off by default) | Old OAuth → Cloud Code quota RPC | **Do not use** `gemini auth login` for individuals — Google reports the client is unsupported; use Antigravity instead. |
-| **Cursor** | Reads IDE token from `state.vscdb` → `GET /api/usage-summary` | Stay logged into Cursor; no API key. Shows plan % and included units. |
+| Card | Source |
+|------|--------|
+| OpenAI | [Response headers](https://developers.openai.com/api/docs/guides/rate-limits) from a small Responses request. API billing is separate from Codex. |
+| Anthropic | [Response headers](https://platform.claude.com/docs/en/api/rate-limits) from a Messages request capped at one output token. |
+| Gemini | [AI Studio](https://aistudio.google.com/rate-limit) shows the active limits. A one-token check can report a retry delay on HTTP 429. |
+| Claude API credits | The signed-in `ant` profile can differ from the API key in `.env`. Neither an accepted request nor a billing error establishes a percentage remaining. |
 
 After changing `.env` or code, run `run.cmd` to restart the app, then click **Refresh**. If “Updated” is old, the page may show stale errors.
 

@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -16,14 +17,15 @@ from app.models.quota import (
     QuotaSurface,
 )
 from app.providers.base import ProviderAdapter
-from app.util.local_cli import resolve_cli, subprocess_kwargs
+from app.util.local_cli import communicate, resolve_cli, subprocess_kwargs
 
 _SESSION_RE = re.compile(
     r"Current session:\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*·\s*resets\s+(.+?))?(?:\n|$)",
     re.IGNORECASE,
 )
 _WEEK_RE = re.compile(
-    r"Current week\s*\(([^)]+)\):\s*(\d+(?:\.\d+)?)\s*%\s*used(?:\s*·\s*resets\s+(.+?))?(?:\n|$)",
+    r"Current week\s*\(([^)]+)\):\s*(\d+(?:\.\d+)?)\s*%\s*used"
+    r"(?:\s*·\s*day\s+\d+\s+of\s+\d+)?(?:\s*·\s*resets\s+(.+?))?(?:\n|$)",
     re.IGNORECASE,
 )
 
@@ -108,8 +110,12 @@ def _empty_usage_message(claude_dir: Path) -> str:
 
 def _parse_bridge_file(path: Path) -> list[QuotaMetric]:
     try:
+        if time.time() - path.stat().st_mtime > 300:
+            return []
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
+    except (OSError, ValueError):
+        return []
+    if not isinstance(data, dict):
         return []
 
     metrics: list[QuotaMetric] = []
@@ -123,19 +129,29 @@ def _parse_bridge_file(path: Path) -> list[QuotaMetric]:
             block = limits.get(key)
             if not isinstance(block, dict):
                 continue
-            used = block.get("used_percentage") or block.get("utilization")
+            used = block.get("used_percentage")
             if used is None:
-                continue
+                used = block.get("utilization")
             resets = block.get("resets_at")
             resets_at = None
-            if isinstance(resets, (int, float)):
-                resets_at = datetime.fromtimestamp(int(resets), tz=timezone.utc).isoformat()
-            elif isinstance(resets, str):
-                resets_at = resets
+            try:
+                used = float(used)
+                if not 0 <= used <= 100:
+                    continue
+                if resets is not None:
+                    if isinstance(resets, str) and not resets.isdigit():
+                        reset = datetime.fromisoformat(resets)
+                    else:
+                        reset = datetime.fromtimestamp(int(resets), tz=timezone.utc)
+                    if reset.timestamp() <= time.time():
+                        continue
+                    resets_at = reset.isoformat()
+            except (ValueError, TypeError, OverflowError, OSError):
+                continue
             metrics.append(
                 _metric_from_used_percent(
                     name,
-                    float(used),
+                    used,
                     window,
                     resets_at,
                     MetricSource.OFFICIAL_LOCAL_CLI,
@@ -156,10 +172,15 @@ def _evaluate_status(metrics: list[QuotaMetric]) -> ProviderStatus:
 
 
 async def _run_claude_usage(claude_exe: str, timeout_sec: float) -> tuple[str | None, str]:
+    # The Docker proxy only accepts the original four arguments.
+    options = [] if Path(claude_exe).resolve().name == "host_cli.py" else [
+        "--no-session-persistence", "--strict-mcp-config",
+    ]
     proc = await asyncio.create_subprocess_exec(
         claude_exe,
         "-p",
         "/usage",
+        *options,
         "--output-format",
         "json",
         stdin=asyncio.subprocess.DEVNULL,
@@ -168,9 +189,8 @@ async def _run_claude_usage(claude_exe: str, timeout_sec: float) -> tuple[str | 
         **subprocess_kwargs(),
     )
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout_sec)
+        stdout, stderr = await communicate(proc, timeout_sec)
     except asyncio.TimeoutError:
-        proc.kill()
         return None, "timed out"
     err = (stderr or b"").decode("utf-8", errors="replace").strip()[:300]
     if proc.returncode != 0 or not stdout:
@@ -194,10 +214,11 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
         now = datetime.utcnow()
         claude_dir = Path.home() / ".claude"
 
+        cached = None
         for name in BRIDGE_FILES:
             metrics = _parse_bridge_file(claude_dir / name)
             if metrics:
-                return ProviderSnapshot(
+                cached = ProviderSnapshot(
                     provider="anthropic",
                     surface=QuotaSurface.CLAUDE_SUBSCRIPTION,
                     status=_evaluate_status(metrics),
@@ -205,10 +226,12 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
                     fetched_at=now,
                     metrics=metrics,
                 )
+                if len(metrics) == 2:
+                    return cached
 
         claude_exe = settings.claude_command or resolve_cli("claude")
         if not claude_exe:
-            return ProviderSnapshot(
+            return cached or ProviderSnapshot(
                 provider="anthropic",
                 surface=QuotaSurface.CLAUDE_SUBSCRIPTION,
                 status=ProviderStatus.SKIPPED,
@@ -219,7 +242,7 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
         text, err = await _run_claude_usage(claude_exe, settings.claude_usage_timeout_sec)
         if not text:
             hint = f" ({err})" if err else ""
-            return ProviderSnapshot(
+            return cached or ProviderSnapshot(
                 provider="anthropic",
                 surface=QuotaSurface.CLAUDE_SUBSCRIPTION,
                 status=ProviderStatus.ERROR,
@@ -228,6 +251,9 @@ class ClaudeSubscriptionAdapter(ProviderAdapter):
             )
 
         metrics = _parse_usage_text(text)
+        if cached:
+            windows = {m.window for m in metrics if m.name in ("session", "week_all_models")}
+            metrics.extend(m for m in cached.metrics if m.window not in windows)
         if not metrics:
             return ProviderSnapshot(
                 provider="anthropic",

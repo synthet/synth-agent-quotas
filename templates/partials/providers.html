@@ -1,12 +1,19 @@
 <div
   id="workspace"
   class="workspace"
-  hx-get="/fragments/providers"
-  hx-trigger="every {{ probe_interval_sec }}s"
-  hx-target="#workspace"
-  hx-swap="outerHTML"
+  data-next-check="{{ 2 if refreshing else next_check }}"
 >
+  {% set links = {
+    'anthropic_api_credits': ('https://platform.claude.com/spending/billing', 'Claude billing'),
+    'anthropic_api': ('https://platform.claude.com/spending/rate-limits', 'Claude rate limits'),
+    'openai_api': ('https://platform.openai.com/settings/organization/limits', 'OpenAI limits'),
+    'gemini_api': ('https://aistudio.google.com/rate-limit', 'AI Studio limits'),
+    'cursor': ('https://cursor.com/settings', 'Cursor usage'),
+    'claude_subscription': ('https://claude.ai/settings/usage', 'Claude usage'),
+  } %}
   {% set status_label = {
+    'on_demand': 'On demand',
+    'stale': 'Stale',
     'ok': 'OK',
     'degraded': 'Degraded',
     'error': 'Error',
@@ -17,6 +24,7 @@
     'unavailable': 'Unavailable',
   } %}
   {% set badge_kind = {
+    'stale': 'warning',
     'ok': 'success',
     'degraded': 'warning',
     'partial': 'warning',
@@ -39,7 +47,7 @@
   } %}
   {% set ns = namespace(attention=0) %}
   {% for p in snapshot.providers %}
-    {% if p.status.value != 'ok' %}{% set ns.attention = ns.attention + 1 %}{% endif %}
+    {% if p.status.value not in ('ok', 'on_demand') %}{% set ns.attention = ns.attention + 1 %}{% endif %}
   {% endfor %}
 
   <aside class="sidebar">
@@ -47,9 +55,7 @@
       <button
         class="btn btn-block"
         type="button"
-        hx-post="/api/refresh"
-        hx-swap="none"
-        hx-on::after-request="location.reload()"
+        data-refresh
         {% if refreshing %}disabled{% endif %}
       >
         <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -82,6 +88,7 @@
           <h1>Providers</h1>
           <p class="updated">
             {% if last_refresh %}Updated {{ last_refresh.strftime('%H:%M:%S') }} UTC{% else %}Waiting for first refresh{% endif %}
+            {% if refreshing %} · Checking quotas…{% endif %}
             {% if hidden_providers %}
             {% set hidden_names = [] %}
             {% for h in hidden_providers %}{% set _ = hidden_names.append((card_names.get(h.surface.value, h.provider) if h.surface else h.provider) ~ ': ' ~ (h.message or h.status.value)) %}{% endfor %}
@@ -93,9 +100,7 @@
           <button
             class="btn"
             type="button"
-            hx-post="/api/refresh"
-            hx-swap="none"
-            hx-on::after-request="location.reload()"
+            data-refresh
             {% if refreshing %}disabled{% endif %}
           >
             <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -139,7 +144,7 @@
       <section
         id="provider-{{ loop.index }}"
         class="run-card status-{{ p.status.value }}"
-        data-attention="{{ '0' if p.status.value == 'ok' else '1' }}"
+        data-attention="{{ '0' if p.status.value in ('ok', 'on_demand') else '1' }}"
       >
         <div class="run-card-head">
           <div class="run-card-title">
@@ -173,6 +178,8 @@
             </div>
             <span class="progress-label {{ tone }}">{{ (left | round(0)) | int }}%</span>
           </div>
+          {% elif m.remaining is not none %}
+          <div class="metric-figures">{{ m.remaining | fmt }} {{ m.unit }} left{% if m.limit is not none %} of {{ m.limit | fmt }}{% endif %}</div>
           {% elif m.used is not none or m.limit is not none %}
           <div class="metric-figures">{{ m.used | fmt }} / {{ m.limit | fmt }} {{ m.unit }}</div>
           {% endif %}
@@ -180,6 +187,16 @@
         {% endfor %}
 
         <div class="run-foot">
+          {% set surface = p.surface.value if p.surface else '' %}
+          {% if p.status.value == 'stale' or (surface in probe_surfaces and p.status.value != 'on_demand') %}
+          <span>Last reading {{ (p.fetched_at.isoformat() ~ ('' if p.fetched_at.tzinfo else 'Z')) | reset }}</span>
+          {% endif %}
+          {% if surface in links %}
+          <a href="{{ links[surface][0] }}" target="_blank" rel="noopener noreferrer">{{ links[surface][1] }} ↗</a>
+          {% endif %}
+          {% if surface in probe_surfaces %}
+          <button class="probe" type="button" data-probe="{{ surface }}" {% if refreshing %}disabled{% endif %}>Run check · uses tokens</button>
+          {% endif %}
           {% if p.collector_source %}{{ p.collector_source }}{% endif %}
           {% if p.error_code %} · {{ p.error_code }}{% endif %}
         </div>

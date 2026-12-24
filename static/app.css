@@ -146,6 +146,7 @@ body {
 }
 
 .status-ok .side-dot { background: var(--color-success); }
+.status-stale .side-dot,
 .status-degraded .side-dot,
 .status-partial .side-dot { background: var(--color-warning); }
 .status-error .side-dot,
@@ -423,7 +424,23 @@ body {
 .progress-label.is-danger,
 .progress-label.is-empty { color: var(--color-danger); }
 
+.run-foot a { color: var(--color-accent-bright); }
+.probe {
+  font: inherit;
+  color: var(--color-text-primary);
+  background: var(--color-bg-elevated);
+  border: 1px solid var(--color-border);
+  border-radius: 4px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.probe:disabled { opacity: 0.5; cursor: wait; }
+
 .run-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
   font-size: 12px;
   color: var(--color-text-muted);
 }

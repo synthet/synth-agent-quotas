@@ -16,11 +16,9 @@ from app.util.codex_app_server import read_rate_limits
 
 
 def _window_label(minutes: int | None) -> MetricWindow:
-    if minutes is None:
-        return MetricWindow.UNKNOWN
-    if minutes <= 360:
+    if minutes == 300:
         return MetricWindow.FIVE_H
-    if minutes >= 10000:
+    if minutes == 10080:
         return MetricWindow.WEEKLY
     return MetricWindow.UNKNOWN
 
@@ -34,30 +32,33 @@ def _window_text(minutes: int) -> str:
 
 
 def _metric_from_window(
-    name: str,
+    slot: str,
     window: dict,
-    now: datetime,
+    prefix: str,
 ) -> QuotaMetric | None:
     used_pct = window.get("usedPercent")
     if used_pct is None:
         return None
     try:
         used = float(used_pct)
-    except (TypeError, ValueError):
+        mins = int(window.get("windowDurationMins") or 0)
+    except (TypeError, ValueError, OverflowError):
         return None
-    mins = window.get("windowDurationMins")
+    if not 0 <= used <= 100 or mins < 0:
+        return None
+    name = {300: "five_hour", 10080: "weekly"}.get(mins, slot)
     resets_at = None
     raw_reset = window.get("resetsAt")
     if raw_reset is not None:
         try:
             resets_at = datetime.fromtimestamp(int(raw_reset), tz=timezone.utc).isoformat()
-        except (TypeError, ValueError, OSError):
+        except (TypeError, ValueError, OverflowError, OSError):
             pass
     return QuotaMetric(
-        name=name,
+        name=prefix + name,
         surface=QuotaSurface.CHATGPT_CODEX,
-        window=_window_label(int(mins) if mins is not None else None),
-        window_label=_window_text(int(mins)) if mins else None,
+        window=_window_label(mins),
+        window_label=_window_text(mins) if mins else None,
         used_percent=used,
         remaining_percent=max(0.0, 100.0 - used),
         unit="percent",
@@ -72,7 +73,7 @@ class CodexSubscriptionAdapter(ProviderAdapter):
     async def fetch(self, client: httpx.AsyncClient, settings: Settings) -> ProviderSnapshot:
         now = datetime.utcnow()
         try:
-            result = read_rate_limits()
+            result = await read_rate_limits()
         except FileNotFoundError:
             return ProviderSnapshot(
                 provider="openai",
@@ -86,27 +87,32 @@ class CodexSubscriptionAdapter(ProviderAdapter):
                 provider="openai",
                 surface=QuotaSurface.CHATGPT_CODEX,
                 status=ProviderStatus.ERROR,
-                message=str(e),
+                message=str(e) or type(e).__name__,
                 fetched_at=now,
             )
 
-        limits = result.get("rateLimits") or result
+        pools = result.get("rateLimitsByLimitId") or {}
+        limits = result.get("rateLimits") or pools.get("codex") or result
+        main_id = limits.get("limitId") or "codex"
         metrics: list[QuotaMetric] = []
-        primary = limits.get("primary")
-        secondary = limits.get("secondary")
-        if isinstance(primary, dict):
-            m = _metric_from_window("five_hour", primary, now)
-            if m:
-                metrics.append(m)
-        if isinstance(secondary, dict):
-            m = _metric_from_window("weekly", secondary, now)
-            if m:
-                metrics.append(m)
+        main_blocked = False
+        for key, pool in {main_id: limits, **pools}.items():
+            if not isinstance(pool, dict):
+                continue
+            prefix = "" if key == main_id else f"{key}:"
+            for slot in ("primary", "secondary"):
+                window = pool.get(slot)
+                if isinstance(window, dict):
+                    metric = _metric_from_window(slot, window, prefix)
+                    if metric:
+                        metrics.append(metric)
+                        if key == main_id and metric.remaining_percent == 0:
+                            main_blocked = True
 
         plan = limits.get("planType")
         msg = f"ChatGPT/Codex plan: {plan}" if plan else "ChatGPT/Codex subscription limits"
         status = ProviderStatus.OK if metrics else ProviderStatus.DEGRADED
-        if any(m.remaining_percent is not None and m.remaining_percent <= 0 for m in metrics):
+        if main_blocked:
             status = ProviderStatus.BLOCKED
         elif any(m.remaining_percent is not None and m.remaining_percent < 15 for m in metrics):
             status = ProviderStatus.DEGRADED

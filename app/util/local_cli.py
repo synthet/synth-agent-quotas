@@ -2,11 +2,28 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 import shutil
+from contextlib import suppress
 from pathlib import Path
 
 _CREATE_NO_WINDOW = 0x08000000
+
+
+async def stop_cli(proc: asyncio.subprocess.Process) -> None:
+    if proc.returncode is None:
+        with suppress(ProcessLookupError):
+            proc.kill()
+    await proc.wait()
+
+
+async def communicate(proc: asyncio.subprocess.Process, timeout: float, body: bytes | None = None):
+    try:
+        return await asyncio.wait_for(proc.communicate(body), timeout)
+    except (TimeoutError, asyncio.CancelledError):
+        await stop_cli(proc)
+        raise
 
 
 def subprocess_kwargs() -> dict:

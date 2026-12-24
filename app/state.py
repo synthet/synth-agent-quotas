@@ -9,4 +9,6 @@ class AppState:
         self.snapshot: DashboardSnapshot | None = None
         self.last_refresh: datetime | None = None
         self.refresh_lock = asyncio.Lock()
+        self.refresh_requested = asyncio.Event()
+        self.interval = 300
         self.refreshing = False

@@ -1,6 +1,7 @@
+import asyncio
 import json
-import subprocess
 from datetime import datetime
+from pathlib import Path
 
 import httpx
 
@@ -14,7 +15,7 @@ from app.models.quota import (
     QuotaSurface,
 )
 from app.providers.base import ProviderAdapter
-from app.util.local_cli import resolve_cli, subprocess_kwargs
+from app.util.local_cli import communicate, resolve_cli, subprocess_kwargs
 
 
 def _window_from_id(window: str) -> MetricWindow:
@@ -42,16 +43,21 @@ class AntigravityAdapter(ProviderAdapter):
             )
 
         try:
-            proc = subprocess.run(
-                [exe, "-p", "/usage", "--output-format", "json"],
-                capture_output=True,
-                text=True,
-                timeout=120,
-                check=False,
-                stdin=subprocess.DEVNULL,
-                **subprocess_kwargs(),
-            )
-        except subprocess.TimeoutExpired:
+            commands = [("-p", "/usage", "--output-format", "json")]
+            if Path(exe).resolve().name != "host_cli.py":
+                commands.insert(0, ("usage", "--json"))
+            for args in commands:
+                proc = await asyncio.create_subprocess_exec(
+                    exe, *args,
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.PIPE,
+                    stderr=asyncio.subprocess.PIPE,
+                    **subprocess_kwargs(),
+                )
+                stdout, stderr = await communicate(proc, 45)
+                if proc.returncode == 0 or b"unknown command" not in stderr.lower():
+                    break
+        except TimeoutError:
             return ProviderSnapshot(
                 provider="google",
                 surface=QuotaSurface.ANTIGRAVITY,
@@ -65,13 +71,13 @@ class AntigravityAdapter(ProviderAdapter):
                 provider="google",
                 surface=QuotaSurface.ANTIGRAVITY,
                 status=ProviderStatus.ERROR,
-                message=(proc.stderr or proc.stdout or "agy failed")[:300],
+                message="Antigravity could not read usage. Check agy sign-in.",
                 fetched_at=now,
             )
 
         try:
-            payload = json.loads(proc.stdout)
-        except json.JSONDecodeError:
+            payload = json.loads(stdout)
+        except (json.JSONDecodeError, UnicodeDecodeError):
             return ProviderSnapshot(
                 provider="google",
                 surface=QuotaSurface.ANTIGRAVITY,
@@ -98,6 +104,8 @@ class AntigravityAdapter(ProviderAdapter):
                 try:
                     remaining_pct = float(frac) * 100.0
                 except (TypeError, ValueError):
+                    continue
+                if not 0 <= remaining_pct <= 100:
                     continue
                 used_pct = max(0.0, 100.0 - remaining_pct)
                 bid = bucket.get("id") or bucket.get("name") or "bucket"
@@ -131,7 +139,7 @@ class AntigravityAdapter(ProviderAdapter):
             provider="google",
             surface=QuotaSurface.ANTIGRAVITY,
             status=status,
-            message="Antigravity subscription (agy /usage)",
+            message="Antigravity subscription (agy usage)",
             fetched_at=now,
             metrics=metrics,
         )

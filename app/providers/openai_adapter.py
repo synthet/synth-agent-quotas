@@ -41,6 +41,7 @@ class OpenAIAdapter(ProviderAdapter):
         body = {
             "model": settings.openai_probe_model,
             "input": "hi",
+            "store": False,
             "max_output_tokens": 16,
         }
         resp = await client.post(
@@ -48,8 +49,10 @@ class OpenAIAdapter(ProviderAdapter):
             headers=headers,
             json=body,
         )
-        if resp.status_code >= 400:
-            return self._handle_error(resp, now)
+        if not resp.is_success:
+            result = self._handle_error(resp, now)
+            result.message = result.message.replace(settings.openai_api_key, "[redacted]")
+            return result
 
         metrics = parse_openai_ratelimit_headers(resp.headers)
         status = ProviderStatus.OK if metrics else ProviderStatus.DEGRADED

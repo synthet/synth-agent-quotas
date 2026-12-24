@@ -61,7 +61,7 @@ class AnthropicAdapter(ProviderAdapter):
         for model in models:
             body = {
                 "model": model,
-                "max_tokens": 16,
+                "max_tokens": 1,
                 "messages": [{"role": "user", "content": "hi"}],
             }
             resp = await client.post(
@@ -70,7 +70,7 @@ class AnthropicAdapter(ProviderAdapter):
                 json=body,
             )
             metrics = parse_anthropic_ratelimit_headers(resp.headers)
-            if resp.status_code < 400:
+            if resp.is_success:
                 status = ProviderStatus.OK if metrics else ProviderStatus.DEGRADED
                 return ProviderSnapshot(
                     provider="anthropic",
@@ -85,9 +85,11 @@ class AnthropicAdapter(ProviderAdapter):
                 data = resp.json()
             except Exception:
                 data = {}
-            last_msg = _anthropic_error_message(data, resp.status_code, resp.text)
+            last_msg = _anthropic_error_message(data, resp.status_code, resp.text).replace(
+                settings.anthropic_api_key, "[redacted]"
+            )
             last_metrics = metrics
-            if resp.status_code == 404 or "model" in last_msg.lower():
+            if resp.status_code == 404 and "model" in last_msg.lower():
                 continue
             break
 

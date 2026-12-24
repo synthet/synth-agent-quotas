@@ -16,10 +16,10 @@ Do **not** include, unless `QUOTA_SCOPE` is `api` or `all`:
 - Gemini API
 - API billing
 - API RPM / TPM / RPD
-
-The signed-in Claude API credit card (`ant`, one token) is included in every scope. It reports available or unavailable. It does not show the console dollar balance.
 - organization spend
 - dummy inference probes
+
+The signed-in Claude API credit card (`ant`, one token) is included in every scope. It checks access only on request. It does not show the console dollar balance.
 
 The dashboard should answer only:
 
@@ -36,7 +36,7 @@ The dashboard should answer only:
 
 Set `QUOTA_SCOPE=cli` in `.env`. See also [ai-quotas-fetching-design.md](ai-quotas-fetching-design.md) for surface names (`chatgpt_codex`, `claude_subscription`, etc.) and API-scope adapters when explicitly enabled.
 
-**Gaps vs this spec:** single global `PROBE_INTERVAL_SEC` (not per-provider 120s/300s); failed collector runs replace that card with `error` rather than marking prior metrics `stale` (planned improvement).
+The dashboard uses a shared refresh interval while viewed and labels recent readings as stale on temporary failures. API inference checks run only on explicit request.
 
 ---
 
@@ -198,13 +198,13 @@ window
 Use Antigravity's machine-readable usage command:
 
 ```bash
-agy -p /usage --output-format json
+agy usage --json
 ```
 
-or equivalently:
+Older installations and the Docker bridge use the equivalent command
 
 ```bash
-agy --print /usage --output-format json
+agy -p /usage --output-format json
 ```
 
 Normalize each returned bucket independently.
