@@ -1,3 +1,5 @@
+<img src="assets/icon-256.png" width="96" height="96" alt="Synth Agent Quotas icon">
+
 # Synth Agent Quotas
 
 Local FastAPI dashboard that shows current rate limits and usage pools across AI providers.
@@ -34,7 +36,7 @@ The Claude API credits card links to [Claude billing](https://platform.claude.co
 Python 3.11 or newer, plus the signed-in CLIs on this PC. Start the dashboard from the **AI Quotas** desktop shortcut, or:
 
 ```powershell
-cd <projects-root>\ai-quotas
+cd <projects-root>\synth-agent-quotas
 copy .env.example .env
 .\run.cmd
 ```
