@@ -42,7 +42,7 @@ copy .env.example .env
 .\run.cmd
 ```
 
-`run.cmd` installs what is missing, restarts the app, and leaves it running in the system tray with no window. The dashboard is served at http://127.0.0.1:8790.
+`run.cmd` checks the Python version first. If `.venv` was made with an older Python or has no working Windows Python, it stops and changes nothing: rename or delete `.venv`, then run it again. Otherwise it installs what is missing, restarts the app, and leaves it running in the system tray with no window. The dashboard is served at http://127.0.0.1:8790.
 
 Click the tray icon to open the dashboard. Right-click it and choose **Quit** to stop. Starting the shortcut while the app is running opens the dashboard. Logs are in `%LOCALAPPDATA%\AI Quotas\ai-quotas.log`.
 
