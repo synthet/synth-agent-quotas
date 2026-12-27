@@ -75,6 +75,11 @@ def format_table(snapshot: DashboardSnapshot) -> str:
         lines.append("  ".join(cell.ljust(widths[j]) for j, cell in enumerate(row)))
         if i == 0:
             lines.append("  ".join("-" * widths[j] for j in range(len(widths))))
+    notes = [
+        f"{p.surface.value if p.surface else p.provider}: {p.message}" for p in snapshot.providers if p.message
+    ]
+    if notes:
+        lines += ["", *notes]
     return "\n".join(lines) + "\n"
 
 
@@ -133,6 +138,8 @@ def main(argv: list[str] | None = None) -> int:
         json.dump(snapshot.model_dump(mode="json"), sys.stdout, indent=2)
         sys.stdout.write("\n")
     else:
+        # Messages can hold characters that the Windows console code page lacks.
+        sys.stdout.reconfigure(errors="replace")
         sys.stdout.write(format_table(snapshot))
     return 0
 
