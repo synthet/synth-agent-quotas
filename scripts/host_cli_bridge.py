@@ -1,4 +1,4 @@
-"""Allow the Dockerized dashboard to call the Windows Claude, Codex, and Antigravity CLIs.
+"""Allow the Dockerized dashboard to call the Windows Claude, Codex, Grok, and Antigravity CLIs.
 
 Binds to 127.0.0.1 only. The exec endpoint accepts the quota commands this app
 already runs, and nothing else. Codex app-server speaks over a separate TCP
@@ -38,6 +38,7 @@ EXEC_TIMEOUT_SEC = 115
 ALLOWED: dict[str, list[list[str]]] = {
     "claude": [["-p", "/usage", "--output-format", "json"]],
     "agy": [["-p", "/usage", "--output-format", "json"]],
+    "grok": [["usage", "--json"]],
 }
 
 _codex_lock = threading.Lock()

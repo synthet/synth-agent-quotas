@@ -8,15 +8,17 @@ from app.providers.codex_adapter import CodexSubscriptionAdapter
 from app.providers.cursor_adapter import CursorAdapter
 from app.providers.gemini_api_adapter import GeminiApiAdapter
 from app.providers.gemini_cli_adapter import GeminiCliAdapter
+from app.providers.grok_adapter import GrokAdapter
 from app.models.quota import ProviderSnapshot, ProviderStatus
 from app.providers.openai_adapter import OpenAIAdapter
 
-# Dashboard card order (Anthropic → OpenAI → Cursor → Google)
+# Dashboard card order (Anthropic → OpenAI → Cursor → Grok → Google)
 CLI_CARD_ORDER: tuple[str, ...] = (
     "anthropic.claude_subscription",
     "anthropic.anthropic_api_credits",
     "openai.chatgpt_codex",
     "cursor.cursor",
+    "xai.grok",
     "google.antigravity",
     "anthropic.anthropic_api",
     "openai.openai_api",
@@ -27,6 +29,7 @@ CLI_ADAPTERS: list[ProviderAdapter] = [
     ClaudeSubscriptionAdapter(),
     CodexSubscriptionAdapter(),
     CursorAdapter(),
+    GrokAdapter(),
     AntigravityAdapter(),
 ]
 

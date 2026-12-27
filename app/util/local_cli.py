@@ -1,4 +1,4 @@
-"""Find the Claude, Codex, and Antigravity CLIs installed on this PC."""
+"""Find the Claude, Codex, Grok, and Antigravity CLIs installed on this PC."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def resolve_cli(
     home: Path | None = None,
     local_app_data: Path | None = None,
 ) -> str | None:
-    """Return the executable for `claude`, `agy`, `codex`, or `ant`.
+    """Return the executable for `claude`, `agy`, `codex`, `grok`, or `ant`.
 
     Known install folders win over PATH so a desktop shortcut, which often has
     a short PATH, still reaches the signed-in CLIs.
@@ -81,6 +81,9 @@ def resolve_cli(
 def _known_path(name: str, home: Path, local_app_data: Path | None) -> Path | None:
     if name == "claude":
         candidate = home / ".local" / "bin" / "claude.exe"
+        return candidate if candidate.is_file() else None
+    if name == "grok":
+        candidate = home / ".grok" / "bin" / "grok.exe"
         return candidate if candidate.is_file() else None
     if name == "agy":
         if local_app_data is None:

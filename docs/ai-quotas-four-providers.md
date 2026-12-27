@@ -33,6 +33,7 @@ The dashboard should answer only:
 | Cursor | `app/providers/cursor_adapter.py` | `cli` |
 | Claude | `app/providers/claude_subscription_adapter.py` | `cli` |
 | Antigravity | `app/providers/antigravity_adapter.py` | `cli` |
+| Cursor / Grok (added later) | `app/providers/grok_adapter.py` | `cli` |
 
 Set `QUOTA_SCOPE=cli` in `.env`. See also [ai-quotas-fetching-design.md](ai-quotas-fetching-design.md) for surface names (`chatgpt_codex`, `claude_subscription`, etc.) and API-scope adapters when explicitly enabled.
 

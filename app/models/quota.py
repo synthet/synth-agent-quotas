@@ -27,6 +27,7 @@ class QuotaSurface(str, Enum):
     GEMINI_API = "gemini_api"
     GEMINI_CLI = "gemini_cli"
     CURSOR = "cursor"
+    GROK = "grok"
 
 
 class MetricWindow(str, Enum):

@@ -9,6 +9,7 @@ def test_cli_scope_excludes_api():
         "anthropic.claude_subscription",
         "openai.chatgpt_codex",
         "cursor.cursor",
+        "xai.grok",
         "google.antigravity",
         "anthropic.anthropic_api_credits",
     ]

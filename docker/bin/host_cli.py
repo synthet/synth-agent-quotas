@@ -117,7 +117,7 @@ def proxy_codex() -> int:
 def main() -> int:
     if NAME == "codex":
         return proxy_codex()
-    if NAME in {"claude", "agy"}:
+    if NAME in {"claude", "agy", "grok"}:
         return proxy_exec()
     sys.stderr.write(f"unknown CLI proxy name: {NAME}\n")
     return 2
