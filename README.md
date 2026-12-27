@@ -13,7 +13,7 @@ Docs:
 
 | Value | Cards |
 |-------|------------------|
-| **`cli`** (default) | **Claude**, **Codex**, **Cursor**, **Antigravity**, plus an optional Claude API access check |
+| **`cli`** (default) | **Claude**, **Codex**, **Cursor**, **Cursor / Grok**, **Antigravity**, plus an optional Claude API access check |
 | `api` | OpenAI, Anthropic, Gemini API (inference probes + headers), plus the credit check |
 | `all` | Every adapter |
 
@@ -23,6 +23,7 @@ Docs:
 |------|--------|
 | **Codex** (ChatGPT subscription) | [Codex app server](https://developers.openai.com/codex/app-server/) → `account/rateLimits/read` |
 | **Cursor** | Local auth → `GET cursor.com/api/usage-summary` |
+| **Cursor / Grok** | `grok usage --json` — the plan limit from the signed-in Grok CLI (`grok login`), no model call. Separate from the **Cursor** card, which needs the IDE session |
 | **Claude** (subscription) | Fresh [status line](https://code.claude.com/docs/en/statusline) cache when available, otherwise `claude -p /usage` |
 | **Antigravity** | [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/) |
 | **Claude API credits** | signed-in `ant` — one-token probe (`ANTHROPIC_API_KEY` is unset for that child) |
@@ -47,7 +48,7 @@ Click the tray icon to open the dashboard. Right-click it and choose **Quit** to
 
 To make the desktop shortcut start without a console, run `scripts\install-shortcut.ps1` once.
 
-Claude, Codex, and Antigravity are those installed CLIs. Cursor is read from the signed-in IDE session. API keys in `.env` are used only when `QUOTA_SCOPE` is `api` or `all`.
+Claude, Codex, Grok, and Antigravity are those installed CLIs. Cursor is read from the signed-in IDE session. API keys in `.env` are used only when `QUOTA_SCOPE` is `api` or `all`.
 
 ## Refresh behavior
 
@@ -59,7 +60,7 @@ The tray reads subscription quotas once at startup. After that, a visible dashbo
 
 Settings are read from `.env` (git-ignored). [`config.example.env`](config.example.env) lists every setting with its default.
 
-- **Cards:** `QUOTA_SCOPE` picks the set; each card also has its own switch — `ENABLE_CLAUDE_SUBSCRIPTION`, `ENABLE_ANTHROPIC_API_CREDITS`, `ENABLE_CHATGPT_CODEX`, `ENABLE_CURSOR`, `ENABLE_ANTIGRAVITY`, `ENABLE_ANTHROPIC_API`, `ENABLE_OPENAI_API`, `ENABLE_GEMINI_API` (all `true`), `ENABLE_GEMINI_CLI` (`false`). A disabled card is not polled.
+- **Cards:** `QUOTA_SCOPE` picks the set; each card also has its own switch — `ENABLE_CLAUDE_SUBSCRIPTION`, `ENABLE_ANTHROPIC_API_CREDITS`, `ENABLE_CHATGPT_CODEX`, `ENABLE_CURSOR`, `ENABLE_GROK`, `ENABLE_ANTIGRAVITY`, `ENABLE_ANTHROPIC_API`, `ENABLE_OPENAI_API`, `ENABLE_GEMINI_API` (all `true`), `ENABLE_GEMINI_CLI` (`false`). A disabled card is not polled.
 - **Unreachable cards:** `HIDE_UNREACHABLE=true` (default) hides cards that returned no data — error, unauthorized, unavailable or skipped (for example an expired API key or a CLI that is not installed). The header shows how many are hidden; hover for the reasons. `/api/snapshot` still returns every card.
 
 Probe models (override in `.env`):

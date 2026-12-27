@@ -77,6 +77,31 @@ def test_table_shows_used_left_and_reset(capsys, monkeypatch):
     assert "on_demand" in out
 
 
+def test_table_lists_plan_and_messages_below_the_rows():
+    from app.cli import format_table
+
+    lines = format_table(_sample_snapshot()).splitlines()
+    notes = lines[lines.index("") + 1:]
+    assert "chatgpt_codex: ChatGPT/Codex plan: plus" in notes
+    assert len(notes) == 3
+
+
+def test_table_survives_a_narrow_console_encoding(monkeypatch):
+    import io
+    import sys
+
+    from app import cli
+
+    snap = _sample_snapshot()
+    snap.providers[0].message = "limit → reset"
+    out = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(out, encoding="cp1251"))
+    monkeypatch.setattr(cli, "collect_snapshot", AsyncMock(return_value=snap))
+    assert cli.main([]) == 0
+    sys.stdout.flush()
+    assert b"limit ? reset" in out.getvalue()
+
+
 def test_json_flag_prints_snapshot(capsys, monkeypatch):
     from app import cli
 

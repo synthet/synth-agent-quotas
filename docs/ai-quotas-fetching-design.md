@@ -38,12 +38,13 @@ These must be represented as different quota surfaces.
 | `claude_subscription` | `ClaudeSubscriptionAdapter` — CLI scope |
 | `antigravity` | `AntigravityAdapter` — CLI scope |
 | `cursor` | `CursorAdapter` — CLI scope |
+| `grok` | `GrokAdapter` — CLI scope |
 | `openai_api` | `OpenAIAdapter` — `QUOTA_SCOPE=api` or `all` |
 | `anthropic_api` | `AnthropicAdapter` — API scope |
 | `gemini_api` | `GeminiApiAdapter` — API scope |
 | Gemini CLI (legacy) | `GeminiCliAdapter` — optional `INCLUDE_GEMINI_CLI_COLLECTOR` |
 
-Default `QUOTA_SCOPE=cli` polls only the four CLI surfaces above. See [ai-quotas-four-providers.md](ai-quotas-four-providers.md) for the product-level scope (Codex, Cursor, Claude, Antigravity only).
+Default `QUOTA_SCOPE=cli` polls only the CLI surfaces above. See [ai-quotas-four-providers.md](ai-quotas-four-providers.md) for the product-level scope (Codex, Cursor, Claude, Antigravity, plus the later Cursor / Grok card).
 
 ---
 
@@ -60,6 +61,7 @@ Use separate collectors and separate dashboard cards for each product surface.
 | Google | `antigravity` | Antigravity subscription quota |
 | Google | `gemini_api` | Gemini API project quotas |
 | Cursor | `cursor` | Cursor monthly included usage |
+| xAI | `grok` | Cursor / Grok plan limit, from the Grok CLI |
 
 Do **not** merge these into one provider-level number.
 
@@ -1087,6 +1089,7 @@ Cursor private dashboard
 | Antigravity | `agy -p /usage --output-format json` | Google local auth | Official local |
 | Gemini API | Cloud Quotas + Monitoring | Google Cloud auth | Official |
 | Cursor | Cursor dashboard/internal state | Local session | Unofficial/private |
+| Cursor / Grok | `grok usage --json` | Grok CLI login | Official local |
 
 ---
 

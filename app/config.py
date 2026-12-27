@@ -17,9 +17,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     google_api_key: str = ""
 
-    # cli = Claude, Codex, Cursor, Antigravity (default; no API probes)
+    # cli = Claude, Codex, Cursor, Grok, Antigravity (default; no API probes)
     # api = OpenAI + Anthropic + Gemini API only
-    # all = API adapters + four CLI adapters (optional legacy Gemini CLI via flag)
+    # all = API adapters + the CLI adapters (optional legacy Gemini CLI via flag)
     quota_scope: QuotaScope = "cli"
 
     probe_enabled: bool = True
@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     gemini_credentials_dir: str = ""
     cursor_auth_path: str = ""
     antigravity_command: str = ""
+    grok_command: str = ""
     claude_command: str = ""
     claude_usage_timeout_sec: float = 90.0
     ant_command: str = ""
@@ -47,6 +48,7 @@ class Settings(BaseSettings):
     enable_anthropic_api_credits: bool = True
     enable_chatgpt_codex: bool = True
     enable_cursor: bool = True
+    enable_grok: bool = True
     enable_antigravity: bool = True
     enable_anthropic_api: bool = True
     enable_openai_api: bool = True

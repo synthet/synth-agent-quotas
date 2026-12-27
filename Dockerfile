@@ -20,6 +20,7 @@ RUN sed -i 's/\r$//' /usr/local/bin/host_cli.py \
     && ln -sf host_cli.py /usr/local/bin/claude \
     && ln -sf host_cli.py /usr/local/bin/codex \
     && ln -sf host_cli.py /usr/local/bin/agy \
+    && ln -sf host_cli.py /usr/local/bin/grok \
     && useradd --create-home --uid 1000 appuser \
     && chown -R appuser:appuser /app
 

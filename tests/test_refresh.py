@@ -18,7 +18,7 @@ def test_passive_refresh_and_single_explicit_probe(monkeypatch):
         monkeypatch.setattr(adapter, "fetch", AsyncMock(return_value=response))
 
     snap = asyncio.run(refresh_snapshot(settings))
-    assert len(snap.providers) == 8
+    assert len(snap.providers) == 9
     for adapter in API_ADAPTERS + CREDIT_ADAPTERS:
         adapter.fetch.assert_not_called()
     for adapter in CLI_ADAPTERS:

@@ -83,6 +83,14 @@ def test_claude_uses_known_install_before_path(tmp_path, monkeypatch):
     assert resolve_cli("claude", home=tmp_path / "home", local_app_data=tmp_path) == str(exe)
 
 
+def test_grok_uses_known_install_before_path(tmp_path, monkeypatch):
+    exe = tmp_path / ".grok" / "bin" / "grok.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"x")
+    monkeypatch.setattr(shutil, "which", lambda *_args, **_kwargs: "from-path")
+    assert resolve_cli("grok", home=tmp_path, local_app_data=None) == str(exe)
+
+
 def test_agy_falls_back_to_path(tmp_path, monkeypatch):
     def which(name: str) -> str | None:
         return "agy-on-path" if name == "agy" else None
