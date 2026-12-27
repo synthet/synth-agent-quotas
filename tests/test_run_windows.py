@@ -111,6 +111,34 @@ def test_broken_venv_stops_the_start_and_is_kept(checkout):
     assert _files(checkout.root / ".venv") == before
 
 
+@pytest.mark.parametrize("content", ["pyvenv.cfg", "bin/python", "Lib/site-packages/kept.py"])
+def test_venv_without_a_windows_python_stops_the_start_and_is_kept(checkout, content):
+    # "-m venv" writes over such a folder: one made in WSL, or one that lost its Scripts folder.
+    py = checkout("path/py.exe", "3.12.10")
+    kept = checkout.root / ".venv" / content
+    kept.parent.mkdir(parents=True)
+    kept.write_text("version = 3.10.12", encoding="ascii")
+    before = _files(checkout.root / ".venv")
+
+    code, out = checkout.run()
+
+    assert code == 1
+    assert "no Windows Python" in out and "3.11 or newer" in out
+    assert "Starting AI Quotas" not in out
+    assert not Path(f"{py}.log").exists()
+    assert _files(checkout.root / ".venv") == before
+
+
+def test_empty_venv_folder_is_filled(checkout):
+    checkout("path/py.exe", "3.12.10")
+    (checkout.root / ".venv").mkdir()
+
+    _, out = checkout.run()
+
+    assert (checkout.root / ".venv/Scripts/python.exe").exists()
+    assert "Starting AI Quotas" in out
+
+
 @pytest.mark.parametrize("version", ["3.11.0", "3.12.10", "3.14.1"])
 def test_supported_venv_passes_the_check(checkout, version):
     checkout("check out/.venv/Scripts/python.exe", version)
@@ -131,10 +159,11 @@ def test_new_venv_uses_the_default_python_when_it_is_new_enough(checkout):
     assert "Starting AI Quotas" in out
 
 
-def test_new_venv_skips_an_old_default_python(checkout):
+@pytest.mark.parametrize("line", ["{}", "{} *", '"{}"'], ids=["plain", "default mark last", "quoted"])
+def test_new_venv_skips_an_old_default_python(checkout, line):
     old = checkout("path/python.exe", "3.10.7")
     new = checkout("other place/python.exe", "3.13.2")
-    py = checkout("path/py.exe", "3.10.7", listed=[("3.10 *", old), ("3.13", new)])
+    py = checkout("path/py.exe", "3.10.7", listed=[("3.10 *", old), ("3.13", line.format(new))])
 
     _, out = checkout.run()
 

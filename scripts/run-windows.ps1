@@ -94,7 +94,7 @@ function Find-Python {
     }
     if (Get-Command py -ErrorAction SilentlyContinue) {
         foreach ($line in (& py -0p 2>$null)) {
-            if ("$line" -match '([A-Za-z]:\\.+\.exe)\s*$') {
+            if ("$line" -match '([A-Za-z]:\\.+\.exe)"?\s*\*?\s*$') {
                 $candidates += @{ Exe = $Matches[1]; Prefix = @() }
             }
         }
@@ -109,6 +109,7 @@ function Find-Python {
 }
 
 # Before anything is stopped, so a wrong Python leaves a running dashboard alone.
+$keepNote = "Nothing was changed. Rename or delete the .venv folder, then run run.cmd again to create a new one."
 $python = Join-Path (Get-Location) ".venv\Scripts\python.exe"
 if (Test-Path -LiteralPath $python) {
     $version = Get-PythonVersion $python
@@ -118,9 +119,14 @@ if (Test-Path -LiteralPath $python) {
         } else {
             Write-Host "The Python in the .venv folder does not run. AI Quotas needs Python $minPython or newer."
         }
-        Write-Host "Nothing was changed. Rename or delete the .venv folder, then run run.cmd again to create a new one."
+        Write-Host $keepNote
         exit 1
     }
+} elseif (Get-ChildItem -LiteralPath ".venv" -Force -ErrorAction SilentlyContinue | Select-Object -First 1) {
+    # Made in WSL, or damaged. "-m venv" would write over it.
+    Write-Host "The .venv folder has no Windows Python. AI Quotas needs Python $minPython or newer."
+    Write-Host $keepNote
+    exit 1
 } else {
     $found = Find-Python
     if (-not $found) {
