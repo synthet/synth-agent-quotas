@@ -2,6 +2,9 @@ $ErrorActionPreference = "Continue"
 $PSNativeCommandUseErrorActionPreference = $false
 $ProgressPreference = "SilentlyContinue"
 
+# Keep in step with the README.
+$minPython = [version]"3.11"
+
 Set-Location -LiteralPath (Split-Path -Parent $PSScriptRoot)
 try { $Host.UI.RawUI.WindowTitle = "AI Quotas" } catch {}
 
@@ -67,6 +70,71 @@ function Stop-PreviousServer {
     }
 }
 
+function Get-PythonVersion([string]$Exe, [string[]]$Prefix = @()) {
+    # $null when the program is missing, broken, or only the Microsoft Store placeholder.
+    try {
+        $text = & $Exe @Prefix -c "import sys; print('%d.%d.%d' % sys.version_info[:3])" 2>$null | Select-Object -Last 1
+    } catch {
+        return $null
+    }
+    if ("$text" -match '^\d+\.\d+\.\d+$') {
+        return [version]"$text"
+    }
+    return $null
+}
+
+function Find-Python {
+    # The default Python first. "py -3" can pick an old one, so then try every installed Python that py lists.
+    $candidates = @()
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        $candidates += @{ Exe = "py"; Prefix = @("-3") }
+    }
+    if (Get-Command python -ErrorAction SilentlyContinue) {
+        $candidates += @{ Exe = "python"; Prefix = @() }
+    }
+    if (Get-Command py -ErrorAction SilentlyContinue) {
+        foreach ($line in (& py -0p 2>$null)) {
+            if ("$line" -match '([A-Za-z]:\\.+\.exe)\s*$') {
+                $candidates += @{ Exe = $Matches[1]; Prefix = @() }
+            }
+        }
+    }
+    foreach ($candidate in $candidates) {
+        $version = Get-PythonVersion $candidate.Exe $candidate.Prefix
+        if ($version -and $version -ge $minPython) {
+            return $candidate
+        }
+    }
+    return $null
+}
+
+# Before anything is stopped, so a wrong Python leaves a running dashboard alone.
+$python = Join-Path (Get-Location) ".venv\Scripts\python.exe"
+if (Test-Path -LiteralPath $python) {
+    $version = Get-PythonVersion $python
+    if (-not $version -or $version -lt $minPython) {
+        if ($version) {
+            Write-Host "The .venv folder uses Python $version, but AI Quotas needs Python $minPython or newer."
+        } else {
+            Write-Host "The Python in the .venv folder does not run. AI Quotas needs Python $minPython or newer."
+        }
+        Write-Host "Nothing was changed. Rename or delete the .venv folder, then run run.cmd again to create a new one."
+        exit 1
+    }
+} else {
+    $found = Find-Python
+    if (-not $found) {
+        Write-Host "Python $minPython or newer was not found on this PC. Install it, then run run.cmd again."
+        exit 1
+    }
+    $prefix = $found.Prefix
+    & $found.Exe @prefix -m venv .venv
+    if (-not (Test-Path -LiteralPath $python)) {
+        Write-Host "Could not create .venv."
+        exit 1
+    }
+}
+
 Write-Host "Starting AI Quotas at http://127.0.0.1:8790"
 
 Stop-BridgePid
@@ -85,30 +153,6 @@ if (-not (Test-Path -LiteralPath ".env")) {
     }
     Copy-Item -LiteralPath ".env.example" -Destination ".env"
     Write-Host "Created .env from .env.example"
-}
-
-$python = Join-Path (Get-Location) ".venv\Scripts\python.exe"
-if (-not (Test-Path -LiteralPath $python)) {
-    $launcher = Get-Command py -ErrorAction SilentlyContinue
-    if ($launcher) {
-        & py -3 -m venv .venv
-    } else {
-        $pythonCmd = Get-Command python -ErrorAction SilentlyContinue
-        if (-not $pythonCmd) {
-            Write-Host "Python is required on this PC."
-            exit 1
-        }
-        & python -m venv .venv
-    }
-    if (-not (Test-Path -LiteralPath $python)) {
-        Write-Host "Could not create .venv."
-        exit 1
-    }
-    & $python -m pip install -r requirements.txt
-    if ($LASTEXITCODE -ne 0) {
-        Write-Host "Could not install Python dependencies."
-        exit 1
-    }
 }
 
 & $python -c "import uvicorn, fastapi, pystray, PIL" 1>$null 2>$null
